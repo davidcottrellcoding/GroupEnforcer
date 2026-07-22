@@ -1,21 +1,22 @@
 package com.groupenforcer;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonSyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
+import java.util.regex.Pattern;
 
 /**
  * Packs the group's sync settings into a single string that one member generates and the rest paste in,
  * instead of everyone typing four fields correctly.
  *
- * <p>Format: {@code GE1-<payload>-<checksum>}, where payload is url-safe base64 of a small JSON object
- * and checksum is the first six hex characters of its SHA-256. The checksum exists so a truncated or
- * mangled paste is rejected immediately with a clear message, rather than looking configured and then
- * failing on the first sync.
+ * <p>Format: {@code GE1-<payload>-<checksum>}, where payload is url-safe base64 of the four settings
+ * joined by a unit separator, and checksum is the first six hex characters of its SHA-256. The checksum
+ * exists so a truncated or mangled paste is rejected immediately with a clear message, rather than
+ * looking configured and then failing on the first sync.
+ *
+ * <p>The payload is deliberately not JSON: the Plugin Hub forbids a plugin constructing its own
+ * {@code Gson}, and threading the injected one into a static helper for four strings is not worth it.
  *
  * <p><b>This is encoding, not encryption.</b> Anyone holding the key can recover the access token inside
  * it. Treat a group key exactly as carefully as the token itself: if it leaks, rotate the token on GitHub
@@ -27,7 +28,9 @@ public final class GroupKey
 	private static final String SEPARATOR = "-";
 	private static final int CHECKSUM_LENGTH = 6;
 
-	private static final Gson GSON = new Gson();
+	/** ASCII unit separator -- cannot occur in a GitHub owner, repo, path, or token. */
+	private static final String FIELD_SEPARATOR = String.valueOf((char) 0x1F);
+	private static final int FIELD_COUNT = 4;
 
 	private GroupKey()
 	{
@@ -44,14 +47,12 @@ public final class GroupKey
 
 	public static String encode(GroupCredentials credentials)
 	{
-		JsonObject json = new JsonObject();
-		json.addProperty("o", credentials.getOwner());
-		json.addProperty("r", credentials.getRepo());
-		json.addProperty("p", credentials.getPath());
-		json.addProperty("t", credentials.getToken());
+		String joined = String.join(FIELD_SEPARATOR,
+			credentials.getOwner(), credentials.getRepo(), credentials.getPath(),
+			credentials.getToken());
 
 		String payload = Base64.getUrlEncoder().withoutPadding()
-			.encodeToString(json.toString().getBytes(StandardCharsets.UTF_8));
+			.encodeToString(joined.getBytes(StandardCharsets.UTF_8));
 
 		return PREFIX + SEPARATOR + payload + SEPARATOR + checksum(payload);
 	}
@@ -89,24 +90,26 @@ public final class GroupKey
 				+ "thing and paste it again.");
 		}
 
-		JsonObject json;
+		String decoded;
 		try
 		{
-			String decoded = new String(Base64.getUrlDecoder().decode(payload), StandardCharsets.UTF_8);
-			json = GSON.fromJson(decoded, JsonObject.class);
+			decoded = new String(Base64.getUrlDecoder().decode(payload), StandardCharsets.UTF_8);
 		}
-		catch (IllegalArgumentException | JsonSyntaxException e)
+		catch (IllegalArgumentException e)
 		{
 			throw new InvalidKeyException("This group key is corrupted and could not be read.");
 		}
 
-		if (json == null)
+		// -1 keeps trailing empty fields, so a key with no token still splits into four and is reported
+		// as missing a token rather than as corrupt.
+		String[] fields = decoded.split(Pattern.quote(FIELD_SEPARATOR), -1);
+		if (fields.length != FIELD_COUNT)
 		{
 			throw new InvalidKeyException("This group key is corrupted and could not be read.");
 		}
 
-		GroupCredentials credentials = new GroupCredentials(
-			string(json, "o"), string(json, "r"), string(json, "p"), string(json, "t"));
+		GroupCredentials credentials =
+			new GroupCredentials(fields[0], fields[1], fields[2], fields[3]);
 
 		if (!credentials.isComplete())
 		{
@@ -128,13 +131,6 @@ public final class GroupKey
 		{
 			return false;
 		}
-	}
-
-	private static String string(JsonObject json, String member)
-	{
-		return json.has(member) && !json.get(member).isJsonNull()
-			? json.get(member).getAsString()
-			: "";
 	}
 
 	private static String checksum(String payload)
