@@ -42,7 +42,13 @@
       "PowerShell(git remote add origin https://github.com/davidcottrellcoding/GroupEnforcer.git)",
       "PowerShell(git fetch origin)",
       "PowerShell(git ls-tree -r --name-only origin/main)",
-      "PowerShell(git add -A)"
+      "PowerShell(git add -A)",
+      "PowerShell(git merge origin/main --allow-unrelated-histories -m \"Merge GitHub initial commit \\(LICENSE\\)\")",
+      "PowerShell(git checkout --ours LICENSE)",
+      "PowerShell(git add LICENSE)",
+      "PowerShell(git commit --no-edit)",
+      "PowerShell(git branch -m master main)",
+      "PowerShell(git push -u origin main)"
     ]
   }
 }
