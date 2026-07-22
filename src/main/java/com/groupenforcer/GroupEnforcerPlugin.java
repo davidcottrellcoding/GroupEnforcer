@@ -16,10 +16,12 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
@@ -78,6 +80,15 @@ public class GroupEnforcerPlugin extends Plugin
 	private static final String CACHE_DIR = "groupenforcer";
 	private static final String CACHE_FILE = "list.json";
 
+	/**
+	 * Interfaces whose item widgets offer "Mark for storage": inventory (including the bank-side and
+	 * group-storage-side variants the game swaps in), the bank, worn equipment, and the group storage
+	 * chest itself -- the natural place to decide what belongs there.
+	 */
+	private static final Set<Integer> MARKABLE_INTERFACES = Set.of(
+		InterfaceID.INVENTORY, InterfaceID.BANKSIDE, InterfaceID.BANKMAIN, InterfaceID.WORNITEMS,
+		InterfaceID.SHARED_BANK, InterfaceID.SHARED_BANK_SIDE);
+
 	@Inject
 	private Client client;
 
@@ -132,6 +143,9 @@ public class GroupEnforcerPlugin extends Plugin
 	/** Item ids currently written into the bank tag, so removals can be untagged. */
 	private Set<Integer> taggedItemIds = new LinkedHashSet<>();
 
+	/** The (normalised) tag name those ids were written under, so a rename can clean up after itself. */
+	private String appliedTagName = "";
+
 	private GroupEnforcerPanel panel;
 	private NavigationButton navButton;
 	private ScheduledFuture<?> pollTask;
@@ -149,6 +163,12 @@ public class GroupEnforcerPlugin extends Plugin
 	/** Logout clicks intercepted so far in the current confirmation sequence. */
 	private int confirmClicks;
 
+	/**
+	 * Local player name, cached on the client thread. Mutations are replayed on sync worker threads on
+	 * push conflicts, and touching {@link Client} there is not allowed.
+	 */
+	private volatile String localPlayerName = "unknown";
+
 	@Provides
 	GroupEnforcerConfig provideConfig(ConfigManager configManager)
 	{
@@ -159,6 +179,13 @@ public class GroupEnforcerPlugin extends Plugin
 	protected void startUp()
 	{
 		markedList = loadCachedList();
+
+		if (config.bankTagEnabled())
+		{
+			// Assume everything on the cached list was tagged last session, so items the group removed
+			// while this client was offline still get untagged once the first pull lands.
+			taggedItemIds = new LinkedHashSet<>(markedList.byId().keySet());
+		}
 
 		panel = new GroupEnforcerPanel(this, itemManager);
 		BufferedImage icon = ImageUtil.loadImageResource(getClass(), "/icon.png");
@@ -253,6 +280,11 @@ public class GroupEnforcerPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
+		if (client.getLocalPlayer() != null && client.getLocalPlayer().getName() != null)
+		{
+			localPlayerName = client.getLocalPlayer().getName();
+		}
+
 		// Group storage writes back through a "Saving..." modal; that is the moment our staged view
 		// becomes what the group will actually see.
 		Widget savingText = client.getWidget(InterfaceID.LOADING_ICON_MODAL, LOADING_ICON_MODAL_TEXT_CHILD);
@@ -270,7 +302,8 @@ public class GroupEnforcerPlugin extends Plugin
 	{
 		// Opening the logout tab or the world switcher is itself a statement of intent, and catches the
 		// case where the player is about to click without us having to wait for the click.
-		if (event.getGroupId() == InterfaceID.LOGOUT || event.getGroupId() == InterfaceID.WORLDSWITCHER)
+		if (event.getGroupId() == InterfaceID.LOGOUT
+			|| (event.getGroupId() == InterfaceID.WORLDSWITCHER && config.warnOnWorldHop()))
 		{
 			warnIfHolding();
 		}
@@ -301,9 +334,17 @@ public class GroupEnforcerPlugin extends Plugin
 
 		// Within those interfaces, only the buttons that actually leave the world are interesting --
 		// the child indices have shifted between client versions, so match on the option text instead.
+		// Classified by text rather than by interface, because the world switcher panel has its own
+		// Logout button: that click is a logout, not a hop.
 		String option = Text.removeTags(event.getMenuOption());
-		if (!"Logout".equalsIgnoreCase(option) && !"World Switcher".equalsIgnoreCase(option)
-			&& !"Switch".equalsIgnoreCase(option))
+		boolean isLogout = "Logout".equalsIgnoreCase(option);
+		boolean isHop = "World Switcher".equalsIgnoreCase(option) || "Switch".equalsIgnoreCase(option);
+		if (!isLogout && !isHop)
+		{
+			return;
+		}
+
+		if (isHop && !config.warnOnWorldHop())
 		{
 			return;
 		}
@@ -357,8 +398,7 @@ public class GroupEnforcerPlugin extends Plugin
 			}
 
 			int group = WidgetUtil.componentToInterface(widget.getId());
-			if (group != InterfaceID.INVENTORY && group != InterfaceID.BANKMAIN
-				&& group != InterfaceID.WORNITEMS)
+			if (!MARKABLE_INTERFACES.contains(group))
 			{
 				continue;
 			}
@@ -483,19 +523,31 @@ public class GroupEnforcerPlugin extends Plugin
 		return locations;
 	}
 
-	/** Keep the bank tag in step with the marked list, so bank filtering shows the right items. */
-	private void syncBankTag()
+	/**
+	 * Keep the bank tag in step with the marked list, so bank filtering shows the right items.
+	 * Synchronized because it is reached from sync callbacks, config changes, and startup alike.
+	 */
+	private synchronized void syncBankTag()
 	{
-		String tag = config.bankTagName();
+		String tag = BankTagSync.normalise(config.bankTagName());
+		boolean enabled = config.bankTagEnabled() && !tag.isEmpty();
 
-		if (!config.bankTagEnabled())
+		// If the tag was renamed or the feature switched off, remove our entries from the name we
+		// actually wrote them under -- clearing under the *new* name would orphan the old tag forever.
+		if (!appliedTagName.isEmpty() && (!enabled || !appliedTagName.equals(tag)))
 		{
-			bankTagSync.clear(tag, taggedItemIds);
+			bankTagSync.clear(appliedTagName, taggedItemIds);
 			taggedItemIds = new LinkedHashSet<>();
+			appliedTagName = "";
+		}
+
+		if (!enabled)
+		{
 			return;
 		}
 
 		taggedItemIds = bankTagSync.apply(tag, markedList, taggedItemIds);
+		appliedTagName = tag;
 	}
 
 	private void warnIfHolding()
@@ -619,19 +671,22 @@ public class GroupEnforcerPlugin extends Plugin
 	}
 
 	/**
-	 * Apply a change to the group's list and push it. The mutation is replayed against a freshly-read
-	 * list on conflict, so two members editing at once do not clobber each other.
+	 * Apply a change to the group's list and push it. The change lands locally first, so the click takes
+	 * effect instantly whether or not GitHub is reachable; the push then replays the same mutation
+	 * against the server's copy, so two members editing at once do not clobber each other.
 	 */
 	public void mutateAndPush(UnaryOperator<MarkedList> mutation, String description)
 	{
+		MarkedList updated = mutation.apply(markedList);
+		markedList = updated;
+		// The caller is on the client thread or the EDT; neither should be doing file I/O.
+		executor.execute(() -> saveCachedList(updated));
+		syncBankTag();
+		rescan();
+		refreshPanel();
+
 		if (!syncService.isConfigured())
 		{
-			// Sync off -- keep the change local so the plugin is still useful solo.
-			markedList = mutation.apply(markedList);
-			saveCachedList(markedList);
-			syncBankTag();
-			rescan();
-			refreshPanel();
 			setPanelStatus("Saved locally (group sync is off).");
 			return;
 		}
@@ -644,8 +699,75 @@ public class GroupEnforcerPlugin extends Plugin
 				setPanelStatus("Pushed " + description + ".");
 				pullNow();
 			},
-			this::setPanelStatus
+			error -> setPanelStatus("<html>Saved on this client, but not pushed: " + error
+				+ " The next successful sync may undo it.</html>")
 		);
+	}
+
+	/** Whether sync is on and has enough configuration to attempt requests. */
+	public boolean isSyncConfigured()
+	{
+		return syncService.isConfigured();
+	}
+
+	/** Setup wizard: check credentials against GitHub before anything is saved. */
+	public void testCredentials(GroupCredentials credentials, Runnable onSuccess, Consumer<String> onError)
+	{
+		syncService.test(credentials, onSuccess, onError);
+	}
+
+	/** Panel's Test button: check the currently-configured sync against GitHub. */
+	public void testSync(Runnable onSuccess, Consumer<String> onError)
+	{
+		String problem = syncService.configurationProblem();
+		if (problem != null)
+		{
+			onError.accept(problem);
+			return;
+		}
+		syncService.test(syncService.credentials(), onSuccess, onError);
+	}
+
+	/**
+	 * Setup wizard: store verified credentials and switch sync on. Any pasted group key is cleared,
+	 * because a key takes precedence over the individual fields and would shadow these.
+	 */
+	public void applyManualSetup(GroupCredentials credentials)
+	{
+		configManager.setConfiguration(GroupEnforcerConfig.GROUP, "groupKey", "");
+		configManager.setConfiguration(GroupEnforcerConfig.GROUP, "repoOwner", credentials.getOwner());
+		configManager.setConfiguration(GroupEnforcerConfig.GROUP, "repoName", credentials.getRepo());
+		configManager.setConfiguration(GroupEnforcerConfig.GROUP, "repoPath", credentials.getPath());
+		configManager.setConfiguration(GroupEnforcerConfig.GROUP, "githubToken", credentials.getToken());
+		configManager.setConfiguration(GroupEnforcerConfig.GROUP, "syncEnabled", true);
+		syncService.resetCachedRevision();
+	}
+
+	/**
+	 * Setup wizard: create (or update) {@code list.json}, seeding it with anything the founder marked
+	 * locally before setting sync up, so their solo list becomes the group's starting list.
+	 */
+	public void pushInitialList(Runnable onSuccess, Consumer<String> onError)
+	{
+		syncService.push(current ->
+		{
+			List<MarkedItem> merged = new ArrayList<>(current.getItems());
+			Map<Integer, MarkedItem> existing = current.byId();
+			for (MarkedItem item : markedList.getItems())
+			{
+				if (!existing.containsKey(item.getId()))
+				{
+					merged.add(item);
+				}
+			}
+			return stamp(merged);
+		},
+		() ->
+		{
+			pullNow();
+			onSuccess.run();
+		},
+		onError);
 	}
 
 	/**
@@ -705,11 +827,13 @@ public class GroupEnforcerPlugin extends Plugin
 		pullNow();
 	}
 
-	/** Stamp the local player's name and the current time onto a list about to be pushed. */
+	/**
+	 * Stamp the local player's name and the current time onto a list about to be pushed. Reads only the
+	 * cached name, so it is safe to call from the sync threads that replay mutations on conflict.
+	 */
 	public MarkedList stamp(List<MarkedItem> items)
 	{
-		String name = client.getLocalPlayer() == null ? "unknown" : client.getLocalPlayer().getName();
-		return new MarkedList(items, name, System.currentTimeMillis());
+		return new MarkedList(items, localPlayerName, System.currentTimeMillis());
 	}
 
 	// -----------------------------------------------------------------------------------------------

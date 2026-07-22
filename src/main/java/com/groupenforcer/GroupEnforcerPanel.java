@@ -18,6 +18,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
@@ -40,6 +41,14 @@ public class GroupEnforcerPanel extends PluginPanel
 	private final JLabel storageLabel = new JLabel();
 	private final JLabel updatedLabel = new JLabel();
 	private final JLabel bankLabel = new JLabel();
+
+	/** Repopulated on every rebuild: setup-oriented buttons until sync works, sync buttons after. */
+	private final JPanel buttonsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 4));
+	private final JButton setupButton = new JButton("Set up group sync");
+	private final JButton refreshButton = new JButton("Refresh");
+	private final JButton testButton = new JButton("Test");
+	private final JButton copyKeyButton = new JButton("Copy key");
+	private final JButton pasteKeyButton = new JButton("Paste key");
 
 	GroupEnforcerPanel(GroupEnforcerPlugin plugin, ItemManager itemManager)
 	{
@@ -94,25 +103,24 @@ public class GroupEnforcerPanel extends PluginPanel
 		statusLabel.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		footer.add(statusLabel);
 
-		JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 4));
+		setupButton.setToolTipText("One-time guided setup: create the repo and token on GitHub, then "
+			+ "get a key to share with your group");
+		setupButton.addActionListener(e -> openSetupWizard());
 
-		JButton refresh = new JButton("Refresh");
-		refresh.setToolTipText("Pull the latest list from the group repo");
-		refresh.addActionListener(e -> plugin.pullNow());
-		buttons.add(refresh);
+		refreshButton.setToolTipText("Pull the latest list from the group repo");
+		refreshButton.addActionListener(e -> plugin.pullNow());
 
-		JButton copyKey = new JButton("Copy key");
-		copyKey.setToolTipText("<html>Copy a group key to your clipboard for your group members.<br>"
+		testButton.setToolTipText("Check that GitHub accepts the configured repo and token");
+		testButton.addActionListener(e -> testConnection());
+
+		copyKeyButton.setToolTipText("<html>Copy a group key to your clipboard for your group members.<br>"
 			+ "<b>The key contains your access token</b> -- share it only with your group.</html>");
-		copyKey.addActionListener(e -> copyKey());
-		buttons.add(copyKey);
+		copyKeyButton.addActionListener(e -> copyKey());
 
-		JButton pasteKey = new JButton("Paste key");
-		pasteKey.setToolTipText("Apply a group key someone sent you, from your clipboard");
-		pasteKey.addActionListener(e -> pasteKey());
-		buttons.add(pasteKey);
+		pasteKeyButton.setToolTipText("Apply a group key someone sent you, from your clipboard");
+		pasteKeyButton.addActionListener(e -> pasteKey());
 
-		footer.add(buttons);
+		footer.add(buttonsPanel);
 
 		JLabel hint = new JLabel("<html>Shift + right-click an item<br>to mark or unmark it.</html>");
 		hint.setFont(FontManager.getRunescapeSmallFont());
@@ -157,22 +165,72 @@ public class GroupEnforcerPanel extends PluginPanel
 			? "<html>Bank not opened yet -- open it<br>for a complete check.</html>"
 			: "");
 
+		updateButtons();
+
 		listContainer.revalidate();
 		listContainer.repaint();
 	}
 
+	/** Offer setup until sync is actually working; only then do sync actions make sense. */
+	private void updateButtons()
+	{
+		buttonsPanel.removeAll();
+		if (plugin.isSyncConfigured())
+		{
+			buttonsPanel.add(refreshButton);
+			buttonsPanel.add(testButton);
+			buttonsPanel.add(copyKeyButton);
+			buttonsPanel.add(pasteKeyButton);
+		}
+		else
+		{
+			buttonsPanel.add(setupButton);
+			buttonsPanel.add(pasteKeyButton);
+		}
+		buttonsPanel.revalidate();
+		buttonsPanel.repaint();
+	}
+
+	private void openSetupWizard()
+	{
+		GroupSyncSetupDialog dialog = new GroupSyncSetupDialog(
+			SwingUtilities.getWindowAncestor(this), plugin, this::copyKey);
+		dialog.setLocationRelativeTo(this);
+		dialog.setVisible(true);
+	}
+
+	private void testConnection()
+	{
+		setStatus("Testing sync...");
+		plugin.testSync(
+			() -> SwingUtilities.invokeLater(() ->
+			{
+				setStatus("Sync is working.");
+				JOptionPane.showMessageDialog(this,
+					"GitHub accepted the token and can see the repo.", "Group Enforcer",
+					JOptionPane.INFORMATION_MESSAGE);
+			}),
+			error -> SwingUtilities.invokeLater(() ->
+			{
+				setStatus(" ");
+				JOptionPane.showMessageDialog(this, error, "Sync problem",
+					JOptionPane.WARNING_MESSAGE);
+			}));
+	}
+
 	private JPanel buildRow(MarkedItem marked, HeldItem heldItem)
 	{
+		boolean hasNote = marked.getNote() != null && !marked.getNote().isEmpty();
+
 		JPanel row = new JPanel(new BorderLayout(4, 0));
 		row.setBorder(BorderFactory.createEmptyBorder(3, 0, 3, 0));
-		row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+		row.setMaximumSize(new Dimension(Integer.MAX_VALUE, hasNote ? 54 : 40));
 
 		JLabel icon = new JLabel();
-		itemManager.getImage(marked.getId(), marked.getQty(), marked.getQty() > 1)
-			.addTo(icon);
+		itemManager.getImage(marked.getId()).addTo(icon);
 		row.add(icon, BorderLayout.WEST);
 
-		JPanel text = new JPanel(new GridLayout(2, 1));
+		JPanel text = new JPanel(new GridLayout(0, 1));
 		JLabel name = new JLabel(marked.getName());
 		name.setForeground(heldItem == null ? CLEAR : HELD);
 		text.add(name);
@@ -183,15 +241,56 @@ public class GroupEnforcerPanel extends PluginPanel
 		detail.setFont(FontManager.getRunescapeSmallFont());
 		detail.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		text.add(detail);
+
+		if (hasNote)
+		{
+			JLabel note = new JLabel(marked.getNote());
+			note.setFont(FontManager.getRunescapeSmallFont());
+			note.setForeground(ColorScheme.MEDIUM_GRAY_COLOR);
+			note.setToolTipText(marked.getNote());
+			text.add(note);
+		}
 		row.add(text, BorderLayout.CENTER);
+
+		JPanel buttons = new JPanel(new GridLayout(1, 0, 2, 0));
+
+		JButton editNote = new JButton("...");
+		editNote.setToolTipText("Edit the note the whole group sees for this item");
+		editNote.setPreferredSize(new Dimension(24, 24));
+		editNote.addActionListener(e -> editNote(marked));
+		buttons.add(editNote);
 
 		JButton remove = new JButton("x");
 		remove.setToolTipText("Remove from the group's list");
 		remove.setPreferredSize(new Dimension(24, 24));
 		remove.addActionListener(e -> removeItem(marked.getId()));
-		row.add(remove, BorderLayout.EAST);
+		buttons.add(remove);
+
+		row.add(buttons, BorderLayout.EAST);
 
 		return row;
+	}
+
+	private void editNote(MarkedItem marked)
+	{
+		String input = (String) JOptionPane.showInputDialog(this,
+			"Note for " + marked.getName() + " (visible to the whole group):", "Edit note",
+			JOptionPane.PLAIN_MESSAGE, null, null, marked.getNote() == null ? "" : marked.getNote());
+
+		if (input == null)
+		{
+			return;
+		}
+
+		String note = input.trim().isEmpty() ? null : input.trim();
+		plugin.mutateAndPush(current ->
+		{
+			List<MarkedItem> items = new ArrayList<>(current.getItems());
+			items.replaceAll(item -> item.getId() == marked.getId()
+				? new MarkedItem(item.getId(), item.getQty(), item.getName(), note)
+				: item);
+			return plugin.stamp(items);
+		}, "note for " + marked.getName());
 	}
 
 	/**

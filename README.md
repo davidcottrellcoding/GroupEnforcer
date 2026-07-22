@@ -8,8 +8,10 @@ group owns, so everyone sees the same list.
 
 ## Features
 
-- **Shift + right-click** any item in your inventory, bank, or worn equipment → *Mark for storage*.
-- A **sidebar panel** lists everything the group has marked, colour-coded by whether *you* are holding it.
+- **Shift + right-click** any item in your inventory, bank, worn equipment, or the group storage chest
+  → *Mark for storage*.
+- A **sidebar panel** lists everything the group has marked, colour-coded by whether *you* are holding
+  it, with an optional per-item note the whole group sees ("for ToB only").
 - Marked items are **highlighted** wherever they appear — bank, inventory, worn equipment. Box, filled
   box, underline, or tint, in a colour you choose.
 - The list is mirrored into a **bank tag**, so searching your bank for `tag:gim` filters it to exactly the
@@ -25,18 +27,18 @@ Every setting is personal and local to your client. The only shared thing is the
 
 The plugin works without any setup, but the list stays local to your client until you turn on group sync.
 
-**One member does this once:**
+**One member does this once:** open the Group Enforcer sidebar and click **Set up group sync**. The
+plugin walks you through creating a **private** GitHub repo and a **fine-grained access token** — both in
+your browser, so the plugin never sees your GitHub login — then verifies them, creates the list file for
+you, and shows the **group key** to send to the others.
 
-1. Create a **private** GitHub repo, e.g. `yourname/gim-list`, containing a file `list.json` with
-   `{"schema":1,"items":[]}`.
-2. Create a **fine-grained personal access token** scoped to only that repo, with
-   **Contents: Read and write**.
-3. In the plugin settings under **Group sync**, turn on *Enable group sync* and fill in the repo owner,
-   repo name, and access token.
-4. Open the Group Enforcer sidebar and click **Copy key**.
+**Everyone else** clicks **Paste key** in the sidebar and pastes what they were sent. That is the whole
+setup for them.
 
-**Everyone else** turns on *Enable group sync*, clicks **Paste key** in the sidebar, and pastes what they
-were sent. That is the whole setup for them.
+Prefer doing it by hand? Create a private repo containing a `list.json` with `{"schema":1,"items":[]}`,
+create a fine-grained token scoped to only that repo with **Contents: Read and write**, and fill in the
+fields under **Group sync** in the plugin settings. Either way, the sidebar's **Test** button checks the
+configured details against GitHub and reports exactly what is wrong if sync ever stops working.
 
 > The group key contains the access token. It is encoded, not encrypted — anyone holding it can recover
 > the token and write to the list repo. Share it only with your group. If it leaks, revoke the token on
@@ -65,7 +67,7 @@ outside that directory. The access token is stored in your RuneLite config as a 
 
 | Section | Contains |
 | --- | --- |
-| **Logout warning** | Master toggle, clicks-to-confirm, banner and its duration, chat message, desktop notification |
+| **Logout warning** | Master toggle, world-hop toggle, clicks-to-confirm, banner and its duration, chat message, desktop notification |
 | **What counts** | Independent toggles for inventory, worn equipment, and personal bank |
 | **Highlighting** | Master toggle, style, colour, and per-panel toggles for bank, inventory, equipment |
 | **Helpers** | Deposit checklist, bank tag on/off and its name |
@@ -93,7 +95,9 @@ storage contents are shown in the panel for reference only, labelled with how lo
 Your personal bank can only be read after you have opened it once in a session. Until then the panel says
 so rather than implying you are clear.
 
-**Account type.** The plugin only acts on Group Ironman accounts (including Hardcore and Unranked GIM).
+**Account type.** The held-item check and logout warnings only engage on Group Ironman accounts
+(including Hardcore and Unranked GIM). The item highlight and bank tag are passive views of your marked
+list and appear on any account.
 
 ## Building
 

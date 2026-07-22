@@ -70,6 +70,19 @@ public interface GroupEnforcerConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(
+		keyName = "warnOnWorldHop",
+		name = "Warn on world hop",
+		description = "Also warn when switching worlds while holding marked items. Hopping keeps you "
+			+ "logged in, so you can turn this off to only be nagged on a real logout.",
+		position = 1,
+		section = warningsSection
+	)
+	default boolean warnOnWorldHop()
+	{
+		return true;
+	}
+
 	@Range(max = 5)
 	@ConfigItem(
 		keyName = "logoutConfirmAttempts",
@@ -77,7 +90,7 @@ public interface GroupEnforcerConfig extends Config
 		description = "Intercept this many logout clicks before letting one through, so a reflex logout "
 			+ "does not slip past the warning. 0 means never intercept. You can always log out by "
 			+ "clicking again -- this is a confirmation, not a lock.",
-		position = 1,
+		position = 2,
 		section = warningsSection
 	)
 	default int logoutConfirmAttempts()
@@ -90,7 +103,7 @@ public interface GroupEnforcerConfig extends Config
 		name = "On-screen banner",
 		description = "Show a banner naming the items. It appears only after a logout attempt, not during "
 			+ "normal play.",
-		position = 2,
+		position = 3,
 		section = warningsSection
 	)
 	default boolean showOverlay()
@@ -104,7 +117,7 @@ public interface GroupEnforcerConfig extends Config
 		name = "Banner duration (s)",
 		description = "How long the banner stays on screen. It also disappears as soon as you have stored "
 			+ "everything.",
-		position = 3,
+		position = 4,
 		section = warningsSection
 	)
 	default int warningSeconds()
@@ -116,7 +129,7 @@ public interface GroupEnforcerConfig extends Config
 		keyName = "chatMessageOnLogoutAttempt",
 		name = "Chat message",
 		description = "Print the list of items you are still holding to the game chat",
-		position = 4,
+		position = 5,
 		section = warningsSection
 	)
 	default boolean chatMessageOnLogoutAttempt()
@@ -128,7 +141,7 @@ public interface GroupEnforcerConfig extends Config
 		keyName = "notifyOnLogoutAttempt",
 		name = "Desktop notification",
 		description = "Fire a RuneLite notification, so it reaches you even if the client is not focused",
-		position = 5,
+		position = 6,
 		section = warningsSection
 	)
 	default boolean notifyOnLogoutAttempt()

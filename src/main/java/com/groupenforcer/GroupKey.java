@@ -70,21 +70,28 @@ public final class GroupKey
 		// Chat clients love to wrap and pad pasted strings.
 		String cleaned = key.trim().replaceAll("\\s", "");
 
-		String[] parts = cleaned.split(SEPARATOR);
-		if (parts.length != 3)
+		// The payload is url-safe base64, whose alphabet itself contains '-'. So the key cannot be
+		// split on dashes: only the first (after the prefix) and the last (before the checksum) are
+		// separators, and everything between them is payload.
+		int first = cleaned.indexOf(SEPARATOR);
+		int last = cleaned.lastIndexOf(SEPARATOR);
+		if (first < 0 || last <= first)
 		{
 			throw new InvalidKeyException("That does not look like a group key -- it should look like "
 				+ "GE1-xxxxx-yyyyyy.");
 		}
 
-		if (!PREFIX.equals(parts[0]))
+		String prefix = cleaned.substring(0, first);
+		String payload = cleaned.substring(first + 1, last);
+		String suppliedChecksum = cleaned.substring(last + 1);
+
+		if (!PREFIX.equals(prefix))
 		{
-			throw new InvalidKeyException("Unrecognised key format '" + parts[0]
+			throw new InvalidKeyException("Unrecognised key format '" + prefix
 				+ "'. You may need a newer version of the plugin.");
 		}
 
-		String payload = parts[1];
-		if (!checksum(payload).equalsIgnoreCase(parts[2]))
+		if (payload.isEmpty() || !checksum(payload).equalsIgnoreCase(suppliedChecksum))
 		{
 			throw new InvalidKeyException("This group key looks incomplete or mistyped. Copy the whole "
 				+ "thing and paste it again.");

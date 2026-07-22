@@ -46,6 +46,9 @@ public class GroupStorageSnapshot
 		}
 		committed = staged;
 		committedAt = now;
+		// A commit consumes the staged view. Without this, a stale staged copy from a long-closed
+		// chest could be re-committed later -- with a fresh timestamp -- by an unrelated modal.
+		staged = null;
 		return true;
 	}
 

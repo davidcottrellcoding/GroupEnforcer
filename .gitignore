@@ -10,3 +10,6 @@ out/
 .classpath
 .project
 .settings/
+
+# Claude Code local settings (machine-specific paths)
+.claude/

@@ -42,6 +42,19 @@ public class ListSyncService
 	private static final MediaType JSON = MediaType.get("application/json");
 	private static final int MAX_PUSH_ATTEMPTS = 4;
 
+	/**
+	 * The list file says it was written in a newer format than this build understands. Refusing to read
+	 * it matters most on push: an old client rewriting the file would silently strip the newer fields.
+	 */
+	static class NewerSchemaException extends RuntimeException
+	{
+		NewerSchemaException(int schema)
+		{
+			super("Your group's list uses a newer format (schema " + schema
+				+ "). Update Group Enforcer to keep syncing.");
+		}
+	}
+
 	private final OkHttpClient okHttpClient;
 	private final Gson gson;
 	private final GroupEnforcerConfig config;
@@ -193,6 +206,10 @@ public class ListSyncService
 					MarkedList list = decodeContents(envelope);
 					onChanged.accept(list);
 				}
+				catch (NewerSchemaException e)
+				{
+					onError.accept(e.getMessage());
+				}
 				catch (JsonSyntaxException | IllegalStateException | IOException e)
 				{
 					log.debug("group enforcer: could not parse list", e);
@@ -267,6 +284,10 @@ public class ListSyncService
 
 					MarkedList updated = mutation.apply(current);
 					put(updated, sha, mutation, onSuccess, onError, attempt);
+				}
+				catch (NewerSchemaException e)
+				{
+					onError.accept(e.getMessage());
 				}
 				catch (JsonSyntaxException | IllegalStateException | IOException e)
 				{
@@ -344,13 +365,68 @@ public class ListSyncService
 		String raw = envelope.get("content").getAsString();
 		String json = new String(Base64.getMimeDecoder().decode(raw), StandardCharsets.UTF_8);
 		MarkedList list = gson.fromJson(json, MarkedList.class);
+		if (list != null && list.getSchema() > MarkedList.CURRENT_SCHEMA)
+		{
+			throw new NewerSchemaException(list.getSchema());
+		}
 		return list == null ? new MarkedList() : list;
+	}
+
+	/**
+	 * Check that the token can see the repo at all, without touching the list file -- during first-time
+	 * setup the file legitimately does not exist yet. Used by the setup wizard (with credentials that
+	 * are not saved yet) and the panel's Test button.
+	 */
+	public void test(GroupCredentials credentials, Runnable onSuccess, Consumer<String> onError)
+	{
+		HttpUrl url = HttpUrl.get(API_BASE).newBuilder()
+			.addPathSegment("repos")
+			.addPathSegment(credentials.getOwner())
+			.addPathSegment(credentials.getRepo())
+			.build();
+
+		Request.Builder builder = new Request.Builder().url(url).get();
+		applyCommonHeaders(builder, credentials);
+
+		okHttpClient.newCall(builder.build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException e)
+			{
+				onError.accept("Could not reach GitHub: " + e.getMessage());
+			}
+
+			@Override
+			public void onResponse(Call call, Response response)
+			{
+				try (Response r = response)
+				{
+					if (r.isSuccessful())
+					{
+						onSuccess.run();
+					}
+					else if (r.code() == 404)
+					{
+						// For private repos GitHub answers 404, not 403, when the token has no access.
+						onError.accept("GitHub cannot see that repo (404). Check the owner and name, "
+							+ "and that the token was given access to this repository.");
+					}
+					else
+					{
+						onError.accept(describeFailure(r));
+					}
+				}
+			}
+		});
 	}
 
 	private HttpUrl contentsUrl()
 	{
-		GroupCredentials credentials = credentials();
+		return contentsUrl(credentials());
+	}
 
+	private HttpUrl contentsUrl(GroupCredentials credentials)
+	{
 		HttpUrl.Builder builder = HttpUrl.get(API_BASE).newBuilder()
 			.addPathSegment("repos")
 			.addPathSegment(credentials.getOwner())
@@ -370,7 +446,12 @@ public class ListSyncService
 
 	private void applyCommonHeaders(Request.Builder builder)
 	{
-		builder.header("Authorization", "Bearer " + credentials().getToken())
+		applyCommonHeaders(builder, credentials());
+	}
+
+	private void applyCommonHeaders(Request.Builder builder, GroupCredentials credentials)
+	{
+		builder.header("Authorization", "Bearer " + credentials.getToken())
 			.header("Accept", "application/vnd.github+json")
 			.header("X-GitHub-Api-Version", "2022-11-28");
 	}

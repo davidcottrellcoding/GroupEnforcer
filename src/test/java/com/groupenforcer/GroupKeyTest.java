@@ -25,6 +25,29 @@ public class GroupKeyTest
 	}
 
 	@Test
+	public void payloadsContainingDashesStillDecode()
+	{
+		// Url-safe base64 uses '-' in its own alphabet: for ASCII input it appears when a '>' byte
+		// (0x3E, the only ASCII value that is 62 mod 64) lands at a stream offset of 2 mod 3. Weave
+		// '>' characters through the token at shifting offsets so payloads are guaranteed to contain
+		// dashes, and check the decoder never mistakes them for the prefix/checksum separators.
+		boolean sawDashInPayload = false;
+		StringBuilder token = new StringBuilder("github_pat_");
+		for (int i = 0; i < 120; i++)
+		{
+			token.append((char) ('!' + (i * 7) % 90)).append('>');
+			GroupCredentials credentials =
+				new GroupCredentials("davidc", "gim-list", "list.json", token.toString());
+			String key = GroupKey.encode(credentials);
+			sawDashInPayload |= key.chars().filter(c -> c == '-').count() > 2;
+
+			assertEquals(credentials, GroupKey.decode(key));
+		}
+		assertTrue("no generated payload ever contained '-'; the test is not exercising the bug",
+			sawDashInPayload);
+	}
+
+	@Test
 	public void survivesTheWhitespaceChatClientsAdd()
 	{
 		String key = GroupKey.encode(CREDENTIALS);

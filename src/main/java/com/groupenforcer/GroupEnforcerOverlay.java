@@ -84,6 +84,15 @@ public class GroupEnforcerOverlay extends OverlayPanel
 				.leftColor(Color.WHITE)
 				.rightColor(ALERT)
 				.build());
+
+			String note = item.getMarked().getNote();
+			if (note != null && !note.isEmpty())
+			{
+				panelComponent.getChildren().add(LineComponent.builder()
+					.left("  " + note)
+					.leftColor(Color.LIGHT_GRAY)
+					.build());
+			}
 		}
 
 		return super.render(graphics);

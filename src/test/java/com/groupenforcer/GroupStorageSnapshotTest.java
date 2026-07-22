@@ -59,6 +59,20 @@ public class GroupStorageSnapshotTest
 	}
 
 	@Test
+	public void commitConsumesTheStagedView()
+	{
+		GroupStorageSnapshot snapshot = new GroupStorageSnapshot();
+		snapshot.stage(Collections.singletonMap(SHARK, 10));
+		snapshot.commit(1000L);
+
+		// e.g. the "Saving..." modal is still up on the next game tick, or reappears much later.
+		assertFalse("nothing newly staged -- there is nothing to commit again", snapshot.commit(5000L));
+		assertEquals("the timestamp must still be from the real commit",
+			4000L, snapshot.getAgeMillis(5000L));
+		assertEquals(10, snapshot.quantityOf(SHARK));
+	}
+
+	@Test
 	public void clearForgetsEverything()
 	{
 		GroupStorageSnapshot snapshot = new GroupStorageSnapshot();
