@@ -1,0 +1,59 @@
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenLocal()
+    maven {
+        url = 'https://repo.runelite.net'
+    }
+    mavenCentral()
+}
+
+def runeLiteVersion = 'latest.release'
+
+dependencies {
+    compileOnly group: 'net.runelite', name: 'client', version: runeLiteVersion
+
+    compileOnly 'org.projectlombok:lombok:1.18.34'
+    annotationProcessor 'org.projectlombok:lombok:1.18.34'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation group: 'net.runelite', name: 'client', version: runeLiteVersion
+    testImplementation group: 'net.runelite', name: 'jshell', version: runeLiteVersion
+}
+
+group = 'com.groupenforcer'
+version = '1.0.0'
+
+// Optional escape hatch, set in a gitignored gradle.properties. Cloud-sync clients (OneDrive, Dropbox)
+// hold handles open on files they are syncing, which makes Gradle's clean-up of build/ fail
+// intermittently; pointing the build directory outside the synced folder avoids it.
+if (project.hasProperty('groupEnforcerBuildDir')) {
+    layout.buildDirectory = file(groupEnforcerBuildDir)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    // Plugin Hub requires Java 11 bytecode/API compatibility. Using --release rather than a toolchain
+    // means this builds on any JDK 11+ without each group member installing a specific version.
+    options.release = 11
+    options.compilerArgs << '-Xlint:deprecation'
+}
+
+tasks.register('shadowJar') {
+    dependsOn 'jar'
+}
+
+// Launches a RuneLite client with this plugin registered via ExternalPluginManager.loadBuiltin.
+// This is the supported dev workflow and needs neither developer mode nor sideloading -- both of which
+// the RuneLite launcher disables when it starts the client (so they are unavailable under the Jagex
+// Launcher). Logging in with a Jagex account requires ~/.runelite/credentials.properties; see README.
+tasks.register('runClient', JavaExec) {
+    group = 'application'
+    description = 'Run RuneLite with Group Enforcer loaded'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.groupenforcer.GroupEnforcerPluginTest'
+    args '--developer-mode', '--debug'
+    jvmArgs '-ea'
+}

@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/david/AppData/Local/Temp/**)",
+      "Bash(gh --version)",
+      "Bash(gh auth *)",
+      "Bash(curl -s \"https://api.github.com/repos/runelite/plugin-hub/git/trees/master?recursive=1\")",
+      "Bash(curl -s \"https://api.github.com/repos/codyfilatov/ClickConfirm/git/trees/HEAD?recursive=1\")",
+      "Bash(curl -s \"https://api.github.com/repos/mads-jm/rl-anti-oops/git/trees/HEAD?recursive=1\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/codyfilatov/ClickConfirm/master/src/main/java/org/zaralot/ClickConfirm.java\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/mads-jm/rl-anti-oops/master/src/main/java/app/madigan/antioops/interception/InterceptionManager.java\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/mads-jm/rl-anti-oops/master/src/main/java/app/madigan/antioops/AntiOopsPlugin.java\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/runelite/runelite/master/runelite-api/src/main/java/net/runelite/api/gameval/InterfaceID.java\" -o /dev/null -w \"%{http_code}\\\\n\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/runelite/runelite/master/runelite-api/src/main/java/net/runelite/api/gameval/InterfaceID.java\")",
+      "Bash(curl -s -o /dev/null -w \"ComponentID:%{http_code}\\\\n\" \"https://raw.githubusercontent.com/runelite/runelite/master/runelite-api/src/main/java/net/runelite/api/widgets/ComponentID.java\")",
+      "Bash(curl -s \"https://api.github.com/repos/runelite/runelite/contents/runelite-api/src/main/java/net/runelite/api/widgets\")",
+      "Bash(curl -s https://raw.githubusercontent.com/runelite/runelite/master/runelite-api/src/main/java/net/runelite/api/gameval/InterfaceID.java)",
+      "Bash(awk 'NR>=15800 && NR<=15870')",
+      "Bash(awk 'NR>=30250 && NR<=30320')",
+      "Bash(awk '/public static final class /{cls=$5} /LOGOUT|WORLDSWITCH/{print cls\": \"$0}')",
+      "Bash(curl -s \"https://raw.githubusercontent.com/runelite/runelite/master/runelite-api/src/main/java/net/runelite/api/MenuAction.java\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/runelite/runelite/master/runelite-mixins/src/main/java/net/runelite/mixins/RSClientMixin.java\")",
+      "Bash(curl -s \"https://api.github.com/repos/runelite/runelite/git/trees/master?recursive=1\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/runelite/runelite/master/runelite-api/src/main/java/net/runelite/api/Client.java\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/runelite/runelite/master/runelite-client/src/main/java/net/runelite/client/plugins/logouttimer/LogoutTimerPlugin.java\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/runelite/runelite/master/runelite-client/src/main/java/net/runelite/client/plugins/logouttimer/LogoutTimerConfig.java\")",
+      "Bash(curl -s --max-time 25 \"https://sourcegraph.com/.api/search/stream?q=context:global+InterfaceID.Logout.LOGOUT+lang:Java&v=V3&t=standard&display=20\")",
+      "WebFetch(domain:github.com)",
+      "Bash(curl -s https://raw.githubusercontent.com/runelite/launcher/master/native/src/packr.cpp)",
+      "WebSearch",
+      "Bash(curl -s https://raw.githubusercontent.com/runelite/runelite/master/runelite-client/src/main/java/net/runelite/client/RuneLiteProperties.java)",
+      "Bash(curl -s https://raw.githubusercontent.com/runelite/runelite/master/runelite-client/src/main/java/net/runelite/client/externalplugins/ExternalPluginManager.java)",
+      "Bash(curl -s https://raw.githubusercontent.com/runelite/runelite/master/runelite-client/src/main/java/net/runelite/client/externalplugins/ExternalPluginClient.java)",
+      "PowerShell(& \"c:\\\\Users\\\\david\\\\OneDrive\\\\Desktop\\\\Code\\\\GroupEnforcer\\\\gradlew.bat\" build --no-daemon -p \"c:\\\\Users\\\\david\\\\OneDrive\\\\Desktop\\\\Code\\\\GroupEnforcer\")",
+      "PowerShell(& \"c:\\\\Users\\\\david\\\\OneDrive\\\\Desktop\\\\Code\\\\GroupEnforcer\\\\gradlew.bat\" test --no-daemon -p \"c:\\\\Users\\\\david\\\\OneDrive\\\\Desktop\\\\Code\\\\GroupEnforcer\" 2>&1)",
+      "PowerShell(& \"c:\\\\Users\\\\david\\\\OneDrive\\\\Desktop\\\\Code\\\\GroupEnforcer\\\\gradlew.bat\" build --no-daemon -p \"c:\\\\Users\\\\david\\\\OneDrive\\\\Desktop\\\\Code\\\\GroupEnforcer\" 2>&1)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:api.github.com)"
+    ]
+  }
+}

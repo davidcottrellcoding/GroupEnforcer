@@ -1,0 +1,12 @@
+.gradle/
+build/
+dist/
+
+# Machine-specific JDK path; see README for why it exists.
+gradle.properties
+out/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
